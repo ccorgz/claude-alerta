@@ -783,7 +783,7 @@ namespace ClaudeAlertaWin
         static readonly string ArqModo3D = IOPath.Combine(Dados.Pasta, "grid3d");
         bool modo3D = File.Exists(ArqModo3D);
         bool animar3D;
-        const double GIRO0 = -0.32, INCLINA0 = 0.6, ALTO3 = 6.5, LADO3 = 0.8, LARG3 = 504, ALT3 = 236;
+        const double GIRO0 = 0.35, INCLINA0 = 0.42, ALTO3 = 6.5, LADO3 = 0.8, LARG3 = 504, ALT3 = 236;
         double giro = GIRO0, inclina = INCLINA0, zoom3 = 1;
         bool CamPadrao { get { return giro == GIRO0 && inclina == INCLINA0 && zoom3 == 1; } }
 
@@ -871,10 +871,10 @@ namespace ClaudeAlertaWin
 
                 tela.Children.Add(new System.Windows.Shapes.Polygon { Fill = new SolidColorBrush(Color.FromArgb(6, 255, 255, 255)),
                     Points = new PointCollection { P(-0.3, -0.3, 0), P(colunas + 0.1, -0.3, 0), P(colunas + 0.1, 7.1, 0), P(-0.3, 7.1, 0) } });
-                for (int c = 0; c < colunas - 2; c++)
+                for (int c = 0; c < colunas - 1; c++)
                 {
                     var d = inicio.AddDays(7 * c);
-                    if (c == 0 || d.Month != d.AddDays(-7).Month)
+                    if ((c == 0 && d.Month == inicio.AddDays(7 * Math.Min(3, colunas - 1)).Month) || (c > 0 && d.Month != d.AddDays(-7).Month))
                     {
                         var t = Ui.T(d.ToString("MMM", pt).Replace(".", ""), 9.5, C.Tx3);
                         var p = P(c, 7.9, 0);
@@ -1019,7 +1019,21 @@ namespace ClaudeAlertaWin
             }
             raiz.Children.Add(nums);
 
-            if (modo3D) raiz.Children.Add(Vista3D(colunas, inicio, hoje, q, de, media));
+            if (modo3D)
+            {
+                // no 3D, só as semanas a partir de ~7 dias antes do primeiro uso registrado (sem meses vazios)
+                var ini3 = inicio;
+                var usados = dias.Where(kv => kv.Value[0] > 0).Select(kv => kv.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
+                DateTime prim;
+                if (usados.Count > 0 && DateTime.TryParseExact(usados[0], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out prim))
+                {
+                    var antes = prim.Date.AddDays(-7);
+                    var semana = antes.AddDays(-(int)antes.DayOfWeek);
+                    if (semana > ini3) ini3 = semana;
+                }
+                int cols3 = Math.Max(2, (int)(hoje - ini3).TotalDays / 7 + 1);
+                raiz.Children.Add(Vista3D(cols3, ini3, hoje, q, de, media));
+            }
             else {
             var meses = new Canvas { Height = 14 };
             for (int c = 0; c < colunas - 2; c++)

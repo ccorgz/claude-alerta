@@ -663,7 +663,7 @@ struct GridUso: View {
                 numero(dias.values.reduce(0) { $0 + $1.tokens }, "total", destaque: true)
             }.padding(.top, 4).padding(.bottom, 12)
             if tres {
-                vista3D(ini, h, q)
+                vista3D(ini3D, h, q)
             } else {
                 meses(ini)
                 ZStack(alignment: .topLeading) {
@@ -778,11 +778,20 @@ struct GridUso: View {
     // MARK: modo 3D: cada dia vira uma barra; a altura é a raiz dos tokens do dia sobre o maior dia.
     // Arrastar gira (para os lados) e inclina (para cima/baixo); pinça no trackpad dá zoom.
     static let larg3D: CGFloat = 504, alt3D: CGFloat = 236
+    // no 3D, só as semanas a partir de ~7 dias antes do primeiro uso registrado (sem meses vazios)
+    var ini3D: Date {
+        let usados = dias.filter { $0.value.tokens > 0 }.keys.sorted()
+        guard let p = usados.first, let d = GridUso.chave.date(from: p) else { return inicio }
+        let antes = cal.date(byAdding: .day, value: -7, to: cal.startOfDay(for: d))!
+        let semana = cal.date(byAdding: .day, value: 1 - cal.component(.weekday, from: antes), to: antes)!
+        return max(semana, inicio)
+    }
+    var cols3D: Int { max(2, (cal.dateComponents([.day], from: ini3D, to: hoje).day ?? 0) / 7 + 1) }
     var maiorDia: Int { dias.values.map { $0.tokens }.max() ?? 0 }
     func altura3D(_ t: Int, _ maior: Int, _ p: Double) -> Double {
         t <= 0 || maior <= 0 ? 0.08 : (0.25 + (Geo3D.altoMax - 0.25) * sqrt(Double(t) / Double(maior))) * max(0.02, p)
     }
-    var geo: Geo3D { Geo3D(cam: cam, colunas: colunas, W: GridUso.larg3D, H: GridUso.alt3D) }
+    var geo: Geo3D { Geo3D(cam: cam, colunas: cols3D, W: GridUso.larg3D, H: GridUso.alt3D) }
 
     var seletorModo: some View {
         HStack(spacing: 6) {
@@ -827,7 +836,7 @@ struct GridUso: View {
     func vista3D(_ ini: Date, _ h: Date, _ q: [Int]) -> some View {
         let maior = maiorDia
         return ZStack(alignment: .topLeading) {
-            Cidade3D(dias: dias, ini: ini, hoje: h, quartis: q, colunas: colunas, maior: maior, foco: foco, fixo: fixo, cam: cam, p: cresce)
+            Cidade3D(dias: dias, ini: ini, hoje: h, quartis: q, colunas: cols3D, maior: maior, foco: foco, fixo: fixo, cam: cam, p: cresce)
                 .frame(width: GridUso.larg3D, height: GridUso.alt3D)
                 .clipped()
                 .contentShape(Rectangle())
@@ -886,7 +895,7 @@ struct GridUso: View {
 
 // Câmera do modo 3D: giro em volta do eixo vertical, inclinação (0 = de lado, π/2 = de cima) e zoom.
 struct Cam3D: Equatable {
-    var giro = -0.32, inclina = 0.6, zoom = 1.0
+    var giro = 0.35, inclina = 0.42, zoom = 1.0
     // ALERTA_PNG_CAM="giro,inclina,zoom" só para conferir a captura em outros ângulos
     static func daCaptura() -> Cam3D {
         guard let v = ProcessInfo.processInfo.environment["ALERTA_PNG_CAM"]?.split(separator: ",").compactMap({ Double($0) }), v.count == 3 else { return Cam3D() }
@@ -981,7 +990,10 @@ struct Cidade3D: View, Animatable {
             for c in 0..<colunas {
                 let d = cal.date(byAdding: .day, value: c * 7, to: ini)!
                 let ant = cal.date(byAdding: .day, value: (c - 1) * 7, to: ini)!
-                if (c == 0 || cal.component(.month, from: d) != cal.component(.month, from: ant)) && c < colunas - 2 {
+                // na 1ª coluna só rotula se o mês não virar logo em seguida (evita "jul" colado em "ago")
+                let mesDe = { (k: Int) in cal.component(.month, from: cal.date(byAdding: .day, value: k * 7, to: ini)!) }
+                let primeira = c == 0 && mesDe(0) == mesDe(min(3, colunas - 1))
+                if (primeira || (c > 0 && cal.component(.month, from: d) != cal.component(.month, from: ant))) && c < colunas - 1 {
                     ctx.draw(Text(GridUso.mes.string(from: d).replacingOccurrences(of: ".", with: "")).font(.system(size: 9.5)).foregroundColor(C.tx3),
                              at: g.p(Double(c), 7.9, 0), anchor: .center)
                 }
